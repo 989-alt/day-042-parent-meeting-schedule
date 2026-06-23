@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>학부모 면담 시간표 생성기</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --color-bg: #FFFFFF;
+      --color-bg-subtle: #F8FAFC;
+      --color-bg-muted: #F1F5F9;
+      --color-border: #E2E8F0;
+      --color-border-strong: #CBD5E1;
+      --color-primary: #3B82F6;
+      --color-primary-hover: #2563EB;
+      --color-primary-light: #EFF6FF;
+      --color-text: #0F172A;
+      --color-text-muted: #64748B;
+      --color-text-subtle: #94A3B8;
+      --color-success: #10B981;
+      --color-success-light: #ECFDF5;
+      --color-warning: #F59E0B;
+      --color-warning-light: #FEF3C7;
+      --color-error: #EF4444;
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --radius: 6px;
+      --radius-sm: 4px;
+    }
+
+    html, body { height: 100%; font-family: var(--font); font-size: 14px; color: var(--color-text); background: var(--color-bg); line-height: 1.5; }
+
+    .app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+    /* ── HEADER ── */
+    .header {
+      height: 56px; background: var(--color-bg); border-bottom: 1px solid var(--color-border);
+      padding: 0 24px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; z-index: 10;
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .header-logo {
+      width: 28px; height: 28px; background: var(--color-primary);
+      border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center;
+    }
+    .header-logo svg { color: white; }
+    .header-title { font-size: 15px; font-weight: 600; }
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .save-indicator {
+      font-size: 12px; color: var(--color-success); display: flex; align-items: center; gap: 4px;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .save-indicator.visible { opacity: 1; }
+
+    /* ── STATUS BAR ── */
+    .status-bar {
+      padding: 8px 16px; font-size: 12px; background: var(--color-warning-light);
+      border-bottom: 1px solid #FDE68A; color: #92400E;
+      display: none; align-items: center; gap: 8px; flex-shrink: 0;
+    }
+    .status-bar.visible { display: flex; }
+
+    /* ── MAIN ── */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* ── PANEL A (Settings) ── */
+    .panel-settings {
+      width: 240px; min-width: 240px; background: var(--color-bg-subtle);
+      border-right: 1px solid var(--color-border); display: flex; flex-direction: column;
+      overflow-y: auto; flex-shrink: 0;
+    }
+    .panel-section { padding: 16px; border-bottom: 1px solid var(--color-border); }
+    .panel-section-title {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--color-text-muted); margin-bottom: 10px;
+    }
+
+    /* ── PANEL B (Grid) ── */
+    .panel-grid { flex: 1; overflow: auto; background: var(--color-bg); }
+    .grid-placeholder {
+      height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--color-text-muted); gap: 12px; padding: 40px;
+    }
+    .grid-placeholder svg { opacity: 0.25; }
+    .grid-placeholder-text { font-size: 13px; color: var(--color-text-subtle); text-align: center; line-height: 1.8; }
+    .time-table-wrapper { padding: 16px; min-width: max-content; }
+    .time-table { border-collapse: collapse; }
+    .time-table th {
+      padding: 8px 14px; font-size: 12px; font-weight: 600; background: var(--color-bg-subtle);
+      border: 1px solid var(--color-border); white-space: nowrap; text-align: center;
+    }
+    .time-table th.col-time { width: 64px; background: var(--color-bg); }
+    .time-label {
+      width: 64px; padding: 0 10px; text-align: right; font-size: 11px; font-weight: 500;
+      color: var(--color-text-muted); white-space: nowrap; border: 1px solid var(--color-border);
+      background: var(--color-bg); vertical-align: middle;
+    }
+    .slot-cell {
+      min-width: 140px; height: 38px; padding: 4px 10px; border: 1px solid var(--color-border);
+      cursor: pointer; transition: background 120ms, border-color 120ms; position: relative;
+      text-align: center; vertical-align: middle; user-select: none;
+    }
+    .slot-cell.slot-empty:hover { background: var(--color-primary-light); border-color: #93C5FD; }
+    .slot-cell.slot-empty { background: var(--color-bg); }
+    .slot-cell.slot-assigned { background: var(--color-primary-light); border-color: #BFDBFE; }
+    .slot-cell.slot-assigned .slot-name { font-size: 12px; font-weight: 600; color: var(--color-primary-hover); }
+    .slot-cell.slot-locked { background: var(--color-warning-light); cursor: not-allowed; }
+    .slot-cell.slot-locked .slot-lock-text { font-size: 11px; color: #92400E; }
+    .slot-cell.slot-target {
+      background: #DBEAFE; border-color: var(--color-primary); border-width: 2px;
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{border-color:var(--color-primary);} 50%{border-color:#93C5FD;} }
+
+    /* ── PANEL C (Students) ── */
+    .panel-students {
+      width: 224px; min-width: 224px; background: var(--color-bg);
+      border-left: 1px solid var(--color-border); display: flex; flex-direction: column; flex-shrink: 0;
+    }
+    .student-header { padding: 12px; border-bottom: 1px solid var(--color-border); flex-shrink: 0; }
+    .student-search {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: var(--radius);
+      font-size: 13px; font-family: var(--font); outline: none; transition: border-color 150ms;
+    }
+    .student-search:focus { border-color: var(--color-primary); }
+    .student-list { flex: 1; overflow-y: auto; padding: 6px; }
+    .student-card {
+      display: flex; align-items: center; gap: 7px; padding: 7px 9px;
+      border-radius: var(--radius); border: 1px solid transparent;
+      cursor: pointer; transition: background 100ms, border-color 100ms; margin-bottom: 2px;
+    }
+    .student-card.can-select:hover { background: var(--color-bg-subtle); }
+    .student-card.student-selected { background: var(--color-warning-light); border-color: var(--color-warning); }
+    .student-card.student-assigned {
+      background: var(--color-success-light); border-left: 3px solid var(--color-success); cursor: default;
+    }
+    .s-num { font-size: 11px; color: var(--color-text-muted); min-width: 16px; text-align: right; flex-shrink: 0; }
+    .s-body { flex: 1; min-width: 0; }
+    .s-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .s-slot { font-size: 10px; color: var(--color-text-muted); }
+    .s-icon { flex-shrink: 0; display: flex; align-items: center; }
+    .s-remove {
+      background: none; border: none; cursor: pointer; color: var(--color-border-strong);
+      font-size: 15px; line-height: 1; padding: 0 2px; display: flex; align-items: center;
+      transition: color 120ms; flex-shrink: 0;
+    }
+    .s-remove:hover { color: var(--color-error); }
+    .student-footer { padding: 10px 12px; border-top: 1px solid var(--color-border); flex-shrink: 0; }
+    .add-form { display: flex; gap: 6px; margin-bottom: 6px; }
+    .add-input {
+      flex: 1; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius);
+      font-size: 12px; font-family: var(--font); outline: none; transition: border-color 150ms;
+    }
+    .add-input:focus { border-color: var(--color-primary); }
+    .student-stats {
+      padding: 8px 12px; background: var(--color-bg-subtle);
+      border-top: 1px solid var(--color-border); flex-shrink: 0;
+    }
+    .stats-row { display: flex; font-size: 11px; color: var(--color-text-muted); margin-bottom: 6px; gap: 4px; flex-wrap: wrap; }
+    .stats-row strong { color: var(--color-text); font-weight: 600; }
+    .stats-bar { height: 4px; background: var(--color-bg-muted); border-radius: 99px; overflow: hidden; }
+    .stats-fill { height: 100%; background: var(--color-primary); border-radius: 99px; transition: width 300ms; }
+
+    /* ── FOOTER ── */
+    .footer {
+      height: 52px; background: var(--color-bg); border-top: 1px solid var(--color-border);
+      padding: 0 20px; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    }
+
+    /* ── FORM ELEMENTS ── */
+    label { display: block; font-size: 11px; font-weight: 500; color: var(--color-text-muted); margin-bottom: 4px; }
+    input[type="date"], input[type="time"] {
+      width: 100%; padding: 7px 9px; border: 1px solid var(--color-border); border-radius: var(--radius);
+      font-size: 13px; font-family: var(--font); color: var(--color-text); background: var(--color-bg);
+      outline: none; transition: border-color 150ms;
+    }
+    input[type="date"]:focus, input[type="time"]:focus { border-color: var(--color-primary); }
+    .form-row { display: flex; gap: 8px; }
+    .form-row > div { flex: 1; }
+    .form-group { margin-bottom: 10px; }
+
+    /* Date chips */
+    .date-chips { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .date-chip {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius);
+      padding: 5px 10px; font-size: 12px;
+    }
+    .chip-remove {
+      background: none; border: none; cursor: pointer; color: var(--color-text-muted);
+      font-size: 16px; line-height: 1; padding: 0; transition: color 150ms;
+    }
+    .chip-remove:hover { color: var(--color-error); }
+
+    /* Pill buttons */
+    .pill-group { display: flex; gap: 4px; flex-wrap: wrap; }
+    .pill {
+      padding: 4px 11px; border-radius: 99px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--color-border); background: var(--color-bg); cursor: pointer;
+      color: var(--color-text-muted); transition: all 150ms; font-family: var(--font);
+    }
+    .pill.active { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+    .pill:hover:not(.active) { border-color: var(--color-primary); color: var(--color-primary); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;
+      border-radius: var(--radius); font-size: 13px; font-weight: 500; border: 1px solid transparent;
+      cursor: pointer; transition: all 150ms; font-family: var(--font); white-space: nowrap;
+    }
+    .btn-primary { background: var(--color-primary); color: white; }
+    .btn-primary:hover { background: var(--color-primary-hover); }
+    .btn-ghost { background: transparent; color: var(--color-text); border-color: var(--color-border); }
+    .btn-ghost:hover { background: var(--color-bg-subtle); border-color: var(--color-border-strong); }
+    .btn-danger { background: transparent; color: var(--color-error); border-color: #FECACA; }
+    .btn-danger:hover { background: #FEF2F2; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-full { width: 100%; justify-content: center; }
+
+    /* Empty state in student list */
+    .list-empty { padding: 24px 12px; text-align: center; color: var(--color-text-subtle); font-size: 12px; line-height: 1.7; }
+
+    /* ── PRINT ── */
+    .print-header { display: none; }
+    @media print {
+      .header, .panel-settings, .panel-students, .footer, .status-bar, .no-print { display: none !important; }
+      .app { height: auto; overflow: visible; }
+      .main { display: block; overflow: visible; }
+      .panel-grid { overflow: visible; }
+      .time-table-wrapper { padding: 0; }
+      .print-header {
+        display: block !important; text-align: center; font-size: 18px; font-weight: 700;
+        margin-bottom: 16px; font-family: var(--font);
+      }
+      .slot-cell { height: auto; min-height: 28px; background: none !important; border: 1px solid #999 !important; }
+      .slot-cell.slot-assigned { font-weight: 600; }
+      .slot-cell.slot-locked { background: #f0f0f0 !important; font-style: italic; }
+      .time-table th { background: #f0f0f0 !important; }
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 99px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-left">
+      <div class="header-logo">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+          <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+      </div>
+      <span class="header-title">학부모 면담 시간표 생성기</span>
+    </div>
+    <div class="header-right">
+      <div class="save-indicator" id="saveIndicator" data-testid="save-indicator">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+        자동 저장됨
+      </div>
+    </div>
+  </header>
+
+  <!-- STATUS BAR -->
+  <div class="status-bar" id="statusBar" data-testid="status-bar">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <span id="statusText"></span>
+    <button class="btn btn-sm btn-ghost no-print" onclick="cancelSelection()" style="margin-left:auto" data-testid="btn-cancel-selection">취소 (Esc)</button>
+  </div>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- PANEL A: Settings -->
+    <aside class="panel-settings" data-testid="panel-settings">
+
+      <!-- Dates -->
+      <div class="panel-section">
+        <div class="panel-section-title">면담 날짜 (최대 3일)</div>
+        <div class="date-chips" id="dateChips" data-testid="date-chips"></div>
+        <div id="dateAddArea">
+          <label for="newDateInput">날짜 선택</label>
+          <input type="date" id="newDateInput" data-testid="new-date-input">
+          <button class="btn btn-ghost btn-sm btn-full" style="margin-top:6px" onclick="addDate()" data-testid="btn-add-date">+ 날짜 추가</button>
+        </div>
+      </div>
+
+      <!-- Time Range -->
+      <div class="panel-section">
+        <div class="panel-section-title">면담 시간</div>
+        <div class="form-row">
+          <div>
+            <label for="startTimeInput">시작</label>
+            <input type="time" id="startTimeInput" value="13:00" data-testid="start-time-input">
+          </div>
+          <div>
+            <label for="endTimeInput">종료</label>
+            <input type="time" id="endTimeInput" value="17:00" data-testid="end-time-input">
+          </div>
+        </div>
+      </div>
+
+      <!-- Slot Duration -->
+      <div class="panel-section">
+        <div class="panel-section-title">슬롯 단위</div>
+        <div class="pill-group" data-testid="slot-duration-group">
+          <button class="pill" data-mins="10" onclick="setSlotMins(10)" data-testid="pill-10">10분</button>
+          <button class="pill active" data-mins="15" onclick="setSlotMins(15)" data-testid="pill-15">15분</button>
+          <button class="pill" data-mins="20" onclick="setSlotMins(20)" data-testid="pill-20">20분</button>
+          <button class="pill" data-mins="30" onclick="setSlotMins(30)" data-testid="pill-30">30분</button>
+        </div>
+      </div>
+
+      <!-- Generate -->
+      <div class="panel-section">
+        <button class="btn btn-primary btn-full" onclick="generateSchedule()" data-testid="btn-generate">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/>
+            <polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/>
+          </svg>
+          시간표 생성
+        </button>
+      </div>
+
+      <!-- Actions -->
+      <div class="panel-section">
+        <button class="btn btn-ghost btn-full btn-sm" onclick="doAutoAssign()" data-testid="btn-auto-assign">자동 배정</button>
+        <button class="btn btn-danger btn-full btn-sm" style="margin-top:6px" onclick="clearAll()" data-testid="btn-clear-all">전체 초기화</button>
+      </div>
+
+    </aside>
+
+    <!-- PANEL B: Grid -->
+    <section class="panel-grid" data-testid="panel-grid">
+      <div class="print-header" id="printHeader">학부모 면담 시간표</div>
+
+      <div class="grid-placeholder" id="gridPlaceholder" data-testid="grid-placeholder">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/>
+          <line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <p class="grid-placeholder-text">왼쪽 설정 패널에서 날짜와 시간을<br>입력 후 <strong>시간표 생성</strong>을 클릭하세요</p>
+      </div>
+
+      <div class="time-table-wrapper" id="timeTableWrapper" style="display:none" data-testid="time-table-wrapper">
+        <table class="time-table" id="timeTable" data-testid="time-table"></table>
+      </div>
+    </section>
+
+    <!-- PANEL C: Students -->
+    <aside class="panel-students" data-testid="panel-students">
+      <div class="student-header">
+        <input type="text" class="student-search" id="studentSearch" placeholder="학생 검색..." data-testid="student-search" oninput="renderStudents()">
+      </div>
+
+      <div class="student-list" id="studentList" data-testid="student-list"></div>
+
+      <div class="student-footer no-print">
+        <div class="add-form">
+          <input type="text" class="add-input" id="studentInput" placeholder="번호 이름 (예: 1 김민준)" data-testid="student-add-input">
+          <button class="btn btn-primary btn-sm" onclick="addStudentFromInput()" data-testid="btn-add-student">추가</button>
+        </div>
+        <button class="btn btn-ghost btn-full btn-sm" onclick="openBulkModal()" data-testid="btn-bulk">여러 명 입력</button>
+      </div>
+
+      <div class="student-stats" data-testid="student-stats">
+        <div class="stats-row">
+          전체 <strong id="statTotal" data-testid="stat-total">0</strong>명 &nbsp;|&nbsp;
+          배정 <strong id="statAssigned" data-testid="stat-assigned">0</strong>명 &nbsp;|&nbsp;
+          미배정 <strong id="statUnassigned" data-testid="stat-unassigned">0</strong>명
+        </div>
+        <div class="stats-bar">
+          <div class="stats-fill" id="statsFill" data-testid="stats-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="footer no-print" data-testid="footer">
+    <button class="btn btn-ghost" onclick="window.print()" data-testid="btn-print">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <polyline points="6 9 6 2 18 2 18 9"/>
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+        <rect x="6" y="14" width="12" height="8"/>
+      </svg>
+      인쇄
+    </button>
+    <button class="btn btn-ghost" onclick="exportJSON()" data-testid="btn-export-json">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      JSON 저장
+    </button>
+    <label class="btn btn-ghost" style="cursor:pointer" data-testid="label-import-json">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      JSON 불러오기
+      <input type="file" accept=".json" style="display:none" id="jsonFileInput" onchange="importJSON(event)" data-testid="json-file-input">
+    </label>
+    <button class="btn btn-ghost" onclick="exportCSV()" data-testid="btn-export-csv">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+      CSV 내보내기
+    </button>
+    <button class="btn btn-ghost" onclick="exportParentCards()" data-testid="btn-parent-cards" style="margin-left:auto">학부모 안내문</button>
+  </footer>
+
+</div>
+
+<!-- Bulk Import Modal -->
+<div id="bulkModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;" data-testid="bulk-modal">
+  <div style="background:#fff;border-radius:8px;padding:24px;width:360px;max-width:90vw;box-shadow:0 20px 40px rgba(0,0,0,.15);">
+    <h3 style="font-size:15px;font-weight:600;margin-bottom:8px;">여러 명 입력</h3>
+    <p style="font-size:12px;color:#64748B;margin-bottom:10px;">한 줄에 "번호 이름" 형식으로 입력</p>
+    <textarea id="bulkTextarea" data-testid="bulk-textarea"
+      style="width:100%;height:180px;padding:10px;border:1px solid #E2E8F0;border-radius:6px;font-size:13px;font-family:inherit;resize:vertical;outline:none;"
+      placeholder="1 김민준&#10;2 이수현&#10;3 박지호"></textarea>
+    <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+      <button class="btn btn-ghost btn-sm" onclick="closeBulkModal()" data-testid="btn-bulk-cancel">취소</button>
+      <button class="btn btn-primary btn-sm" onclick="saveBulk()" data-testid="btn-bulk-save">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────────
+let state = {
+  settings: { dates: [], startTime: '13:00', endTime: '17:00', slotMinutes: 15 },
+  students: [],
+  slots: {}
+};
+let selectedStudentId = null;
+let saveTimer = null;
+
+// ─────────────────────────────────────────────────────
+//  STORAGE
+// ─────────────────────────────────────────────────────
+function loadState() {
+  try {
+    const raw = localStorage.getItem('pms_data');
+    if (raw) state = JSON.parse(raw);
+  } catch (e) { /* ignore */ }
+}
+
+function persistState() {
+  try { localStorage.setItem('pms_data', JSON.stringify(state)); } catch (e) { /* ignore */ }
+  const el = document.getElementById('saveIndicator');
+  el.classList.add('visible');
+  setTimeout(() => el.classList.remove('visible'), 2000);
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persistState, 500);
+}
+
+// ─────────────────────────────────────────────────────
+//  TIME HELPERS
+// ─────────────────────────────────────────────────────
+function toMins(t) { const [h, m] = t.split(':').map(Number); return h * 60 + m; }
+function fromMins(m) { return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); }
+function fmtDate(d) { const x = new Date(d + 'T00:00:00'); return `${x.getMonth()+1}월 ${x.getDate()}일`; }
+function fmtDow(d) { return ['일','월','화','수','목','금','토'][new Date(d+'T00:00:00').getDay()]; }
+
+// ─────────────────────────────────────────────────────
+//  SETTINGS
+// ─────────────────────────────────────────────────────
+function addDate() {
+  if (state.settings.dates.length >= 3) { alert('최대 3일까지 추가할 수 있습니다.'); return; }
+  const v = document.getElementById('newDateInput').value;
+  if (!v) { alert('날짜를 선택하세요.'); return; }
+  if (state.settings.dates.includes(v)) { alert('이미 추가된 날짜입니다.'); return; }
+  state.settings.dates.push(v);
+  state.settings.dates.sort();
+  document.getElementById('newDateInput').value = '';
+  scheduleSave();
+  renderDateChips();
+}
+
+function removeDate(d) {
+  state.settings.dates = state.settings.dates.filter(x => x !== d);
+  Object.keys(state.slots).filter(k => k.startsWith(d + '_')).forEach(k => delete state.slots[k]);
+  scheduleSave();
+  renderDateChips();
+  renderGrid();
+}
+
+function setSlotMins(m) {
+  state.settings.slotMinutes = m;
+  document.querySelectorAll('.pill').forEach(b => b.classList.toggle('active', +b.dataset.mins === m));
+  scheduleSave();
+}
+
+// ─────────────────────────────────────────────────────
+//  GENERATE SCHEDULE
+// ─────────────────────────────────────────────────────
+function generateSchedule() {
+  const s = document.getElementById('startTimeInput').value || '13:00';
+  const e = document.getElementById('endTimeInput').value || '17:00';
+  if (toMins(s) >= toMins(e)) { alert('종료 시간이 시작 시간보다 늦어야 합니다.'); return; }
+  if (!state.settings.dates.length) { alert('면담 날짜를 최소 1일 추가하세요.'); return; }
+  state.settings.startTime = s;
+  state.settings.endTime = e;
+  rebuildSlots();
+  scheduleSave();
+  renderGrid();
+}
+
+function rebuildSlots() {
+  const newSlots = {};
+  const s = toMins(state.settings.startTime);
+  const e = toMins(state.settings.endTime);
+  for (const d of state.settings.dates) {
+    for (let t = s; t < e; t += state.settings.slotMinutes) {
+      const k = `${d}_${fromMins(t)}`;
+      newSlots[k] = state.slots[k] || { studentId: null, locked: false };
+    }
+  }
+  state.slots = newSlots;
+}
+
+// ─────────────────────────────────────────────────────
+//  RENDER DATE CHIPS
+// ─────────────────────────────────────────────────────
+function renderDateChips() {
+  const c = document.getElementById('dateChips');
+  c.innerHTML = state.settings.dates.map(d => `
+    <div class="date-chip" data-testid="date-chip-${d}">
+      <span>${d} (${fmtDow(d)})</span>
+      <button class="chip-remove" onclick="removeDate('${d}')" aria-label="${d} 삭제" data-testid="remove-date-${d}">×</button>
+    </div>`).join('');
+  document.getElementById('dateAddArea').style.display = state.settings.dates.length >= 3 ? 'none' : '';
+}
+
+// ─────────────────────────────────────────────────────
+//  RENDER GRID
+// ─────────────────────────────────────────────────────
+function renderGrid() {
+  const placeholder = document.getElementById('gridPlaceholder');
+  const wrapper = document.getElementById('timeTableWrapper');
+  const table = document.getElementById('timeTable');
+
+  const slotKeys = Object.keys(state.slots);
+  if (!slotKeys.length) {
+    placeholder.style.display = '';
+    wrapper.style.display = 'none';
+    return;
+  }
+
+  placeholder.style.display = 'none';
+  wrapper.style.display = '';
+
+  const dates = state.settings.dates;
+  const s = toMins(state.settings.startTime);
+  const e = toMins(state.settings.endTime);
+  const times = [];
+  for (let t = s; t < e; t += state.settings.slotMinutes) times.push(fromMins(t));
+
+  let html = '<thead><tr><th class="col-time">시간</th>';
+  dates.forEach(d => {
+    html += `<th data-testid="col-${d}">${fmtDate(d)}<br><span style="font-size:10px;font-weight:400;color:#94A3B8">(${fmtDow(d)})</span></th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  times.forEach(time => {
+    html += `<tr><td class="time-label">${time}</td>`;
+    dates.forEach(date => {
+      const key = `${date}_${time}`;
+      const slot = state.slots[key] || { studentId: null, locked: false };
+      const student = slot.studentId ? state.students.find(s => s.id === slot.studentId) : null;
+
+      let cls = 'slot-cell ';
+      let inner = '';
+      if (slot.locked) {
+        cls += 'slot-locked';
+        inner = '<span class="slot-lock-text">사용 불가</span>';
+      } else if (student) {
+        cls += 'slot-assigned';
+        inner = `<span class="slot-name">${student.number}. ${student.name}</span>`;
+      } else {
+        cls += 'slot-empty';
+      }
+
+      html += `<td class="${cls}" data-key="${key}"
+        data-testid="slot-${key}"
+        onclick="handleSlotClick('${key}')"
+        oncontextmenu="event.preventDefault();toggleLock('${key}')"
+        role="button"
+        aria-label="${time} 슬롯${student ? ', '+student.name+' 배정됨' : ''}${slot.locked ? ', 잠김' : ''}"
+        >${inner}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  table.innerHTML = html;
+
+  if (dates.length) {
+    document.getElementById('printHeader').textContent =
+      `학부모 면담 시간표 (${fmtDate(dates[0])}${dates.length > 1 ? ' 외 '+(dates.length-1)+'일' : ''})`;
+  }
+
+  highlightTargets();
+  renderStats();
+}
+
+// ─────────────────────────────────────────────────────
+//  SLOT INTERACTIONS
+// ─────────────────────────────────────────────────────
+function handleSlotClick(key) {
+  const slot = state.slots[key];
+  if (!slot || slot.locked) return;
+
+  if (selectedStudentId) {
+    // Remove from previous slot if any
+    const prev = findStudentSlot(selectedStudentId);
+    if (prev) state.slots[prev].studentId = null;
+    // If slot had another student, they become unassigned (already done by overwrite)
+    state.slots[key].studentId = selectedStudentId;
+    cancelSelection();
+    scheduleSave();
+    renderGrid();
+    renderStudents();
+  } else if (slot.studentId) {
+    // Re-select assigned student
+    selectStudent(slot.studentId);
+  }
+}
+
+function toggleLock(key) {
+  const slot = state.slots[key];
+  if (!slot || slot.studentId) return;
+  slot.locked = !slot.locked;
+  scheduleSave();
+  renderGrid();
+}
+
+function findStudentSlot(id) {
+  return Object.keys(state.slots).find(k => state.slots[k].studentId === id) || null;
+}
+
+function highlightTargets() {
+  document.querySelectorAll('.slot-cell').forEach(cell => {
+    if (selectedStudentId && cell.classList.contains('slot-empty')) {
+      cell.classList.add('slot-target');
+    } else {
+      cell.classList.remove('slot-target');
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────
+//  STUDENT SELECTION
+// ─────────────────────────────────────────────────────
+function selectStudent(id) {
+  const s = state.students.find(x => x.id === id);
+  if (!s) return;
+  if (selectedStudentId === id) { cancelSelection(); return; }
+
+  // If already assigned, remove from slot to allow re-assignment
+  const prev = findStudentSlot(id);
+  if (prev) {
+    state.slots[prev].studentId = null;
+    scheduleSave();
+    renderGrid();
+  }
+
+  selectedStudentId = id;
+  document.getElementById('statusText').textContent = `${s.name} 배정 대기 중 — 시간표에서 슬롯을 클릭하세요`;
+  document.getElementById('statusBar').classList.add('visible');
+  renderStudents();
+  highlightTargets();
+}
+
+function cancelSelection() {
+  selectedStudentId = null;
+  document.getElementById('statusBar').classList.remove('visible');
+  renderStudents();
+  highlightTargets();
+}
+
+// ─────────────────────────────────────────────────────
+//  STUDENTS
+// ─────────────────────────────────────────────────────
+function parseStudentInput(raw) {
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length >= 2 && /^\d+$/.test(parts[0])) {
+    return { number: parseInt(parts[0]), name: parts.slice(1).join(' ') };
+  }
+  return { number: state.students.length + 1, name: raw.trim() };
+}
+
+function addStudentFromInput() {
+  const input = document.getElementById('studentInput');
+  const val = input.value.trim();
+  if (!val) return;
+  if (state.students.length >= 40) { alert('최대 40명까지 추가할 수 있습니다.'); return; }
+  const { number, name } = parseStudentInput(val);
+  if (!name) { alert('이름을 입력하세요.'); return; }
+  addStudent(number, name);
+  input.value = '';
+  input.focus();
+}
+
+function addStudent(number, name) {
+  const id = 's_' + number + '_' + name.replace(/\s/g,'') + '_' + Date.now();
+  state.students.push({ id, number, name });
+  state.students.sort((a, b) => a.number - b.number);
+  scheduleSave();
+  renderStudents();
+}
+
+function removeStudent(id) {
+  const key = findStudentSlot(id);
+  if (key) state.slots[key].studentId = null;
+  state.students = state.students.filter(s => s.id !== id);
+  if (selectedStudentId === id) cancelSelection();
+  scheduleSave();
+  renderStudents();
+  renderGrid();
+}
+
+function renderStudents() {
+  const container = document.getElementById('studentList');
+  const q = document.getElementById('studentSearch').value.toLowerCase();
+  const filtered = state.students.filter(s =>
+    s.name.toLowerCase().includes(q) || String(s.number).includes(q)
+  );
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="list-empty">${state.students.length === 0 ? '아래에서 학생을 추가하세요' : '검색 결과 없음'}</div>`;
+    renderStats();
+    return;
+  }
+
+  container.innerHTML = filtered.map(s => {
+    const slotKey = findStudentSlot(s.id);
+    const isAssigned = !!slotKey;
+    const isSelected = selectedStudentId === s.id;
+
+    let cls = 'student-card';
+    if (isSelected) cls += ' student-selected';
+    else if (isAssigned) cls += ' student-assigned';
+    else cls += ' can-select';
+
+    let icon = '';
+    if (isAssigned) icon = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+    let slotInfo = '';
+    if (isAssigned) {
+      const [d, t] = slotKey.split('_');
+      slotInfo = `<div class="s-slot">${fmtDate(d)} ${t}</div>`;
+    }
+
+    const clickHandler = isAssigned ? '' : `onclick="selectStudent('${s.id}')"`;
+    return `<div class="${cls}" data-student-id="${s.id}" data-testid="student-${s.id}" ${clickHandler} role="button" aria-pressed="${isSelected}">
+      <span class="s-num">${s.number}</span>
+      <div class="s-body">
+        <div class="s-name">${s.name}</div>
+        ${slotInfo}
+      </div>
+      <span class="s-icon">${icon}</span>
+      <button class="s-remove" onclick="event.stopPropagation();removeStudent('${s.id}')" aria-label="${s.name} 삭제" data-testid="remove-student-${s.id}">×</button>
+    </div>`;
+  }).join('');
+
+  renderStats();
+}
+
+function renderStats() {
+  const total = state.students.length;
+  const assigned = state.students.filter(s => !!findStudentSlot(s.id)).length;
+  const unassigned = total - assigned;
+  const pct = total > 0 ? Math.round(assigned / total * 100) : 0;
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statAssigned').textContent = assigned;
+  document.getElementById('statUnassigned').textContent = unassigned;
+  document.getElementById('statsFill').style.width = pct + '%';
+}
+
+// ─────────────────────────────────────────────────────
+//  AUTO ASSIGN
+// ─────────────────────────────────────────────────────
+function doAutoAssign() {
+  if (!Object.keys(state.slots).length) { alert('먼저 시간표를 생성하세요.'); return; }
+  const unassigned = state.students.filter(s => !findStudentSlot(s.id));
+  const emptySlots = Object.keys(state.slots).sort().filter(k => !state.slots[k].studentId && !state.slots[k].locked);
+  if (!unassigned.length) { alert('모든 학생이 배정되었습니다.'); return; }
+  if (!emptySlots.length) { alert('배정 가능한 슬롯이 없습니다.'); return; }
+  if (!confirm(`${unassigned.length}명을 순서대로 자동 배정할까요?`)) return;
+  let i = 0;
+  function next() {
+    if (i >= unassigned.length || i >= emptySlots.length) { scheduleSave(); renderGrid(); renderStudents(); return; }
+    state.slots[emptySlots[i]].studentId = unassigned[i].id;
+    i++;
+    setTimeout(next, 50);
+  }
+  next();
+}
+
+// ─────────────────────────────────────────────────────
+//  CLEAR ALL
+// ─────────────────────────────────────────────────────
+function clearAll() {
+  if (!confirm('모든 데이터를 초기화할까요? 되돌릴 수 없습니다.')) return;
+  state = { settings: { dates: [], startTime: '13:00', endTime: '17:00', slotMinutes: 15 }, students: [], slots: {} };
+  selectedStudentId = null;
+  localStorage.removeItem('pms_data');
+  renderAll();
+}
+
+// ─────────────────────────────────────────────────────
+//  BULK MODAL
+// ─────────────────────────────────────────────────────
+function openBulkModal() { document.getElementById('bulkModal').style.display = 'flex'; }
+function closeBulkModal() { document.getElementById('bulkModal').style.display = 'none'; document.getElementById('bulkTextarea').value = ''; }
+function saveBulk() {
+  const lines = document.getElementById('bulkTextarea').value.trim().split('\n').filter(l => l.trim());
+  lines.forEach(line => {
+    const { number, name } = parseStudentInput(line);
+    if (name && state.students.length < 40 && !state.students.find(s => s.number === number)) {
+      addStudent(number, name);
+    }
+  });
+  closeBulkModal();
+}
+
+// ─────────────────────────────────────────────────────
+//  EXPORT / IMPORT
+// ─────────────────────────────────────────────────────
+function download(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+function exportJSON() {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  download(JSON.stringify(state, null, 2), `면담시간표_${stamp}.json`, 'application/json');
+}
+
+function importJSON(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (!parsed.settings || !Array.isArray(parsed.students) || typeof parsed.slots !== 'object') throw new Error();
+      state = parsed; selectedStudentId = null;
+      persistState(); renderAll(); alert('불러오기 완료!');
+    } catch { alert('올바른 JSON 파일이 아닙니다.'); }
+  };
+  r.readAsText(f); e.target.value = '';
+}
+
+function exportCSV() {
+  const rows = [['날짜', '시간', '학생번호', '학생이름']];
+  Object.keys(state.slots).sort().forEach(k => {
+    const [d, t] = k.split('_');
+    const s = state.slots[k].studentId ? state.students.find(x => x.id === state.slots[k].studentId) : null;
+    rows.push([d, t, s ? s.number : '', s ? s.name : '']);
+  });
+  download('﻿' + rows.map(r => r.join(',')).join('\n'), '면담시간표.csv', 'text/csv;charset=utf-8;');
+}
+
+function exportParentCards() {
+  const items = Object.keys(state.slots).sort()
+    .filter(k => state.slots[k].studentId)
+    .map(k => { const [d,t] = k.split('_'); const s = state.students.find(x => x.id === state.slots[k].studentId); return {d,t,s}; })
+    .filter(x => x.s);
+  if (!items.length) { alert('배정된 학생이 없습니다.'); return; }
+  const w = window.open('', '_blank');
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>학부모 면담 안내</title>
+  <style>body{font-family:sans-serif;padding:20px;font-size:14px}.card{border:1px solid #ccc;border-radius:8px;padding:16px;margin-bottom:12px;max-width:400px;break-inside:avoid}h3{font-size:16px;margin:0 0 8px}p{margin:4px 0;color:#555}@media print{.card{page-break-inside:avoid}}</style>
+  </head><body><h2 style="margin-bottom:20px">학부모 면담 안내문</h2>
+  ${items.map(({d,t,s}) => `<div class="card"><h3>${s.number}번 ${s.name} 학부모님께</h3><p>면담 일시: <strong>${d.replace(/-/g,'.')} (${fmtDow(d)}) ${t}</strong></p><p>담임교사: ___________</p></div>`).join('')}
+  </body></html>`);
+  w.document.close(); w.print();
+}
+
+// ─────────────────────────────────────────────────────
+//  RENDER ALL
+// ─────────────────────────────────────────────────────
+function renderAll() {
+  document.getElementById('startTimeInput').value = state.settings.startTime || '13:00';
+  document.getElementById('endTimeInput').value = state.settings.endTime || '17:00';
+  document.querySelectorAll('.pill').forEach(b => b.classList.toggle('active', +b.dataset.mins === state.settings.slotMinutes));
+  renderDateChips();
+  renderGrid();
+  renderStudents();
+}
+
+// ─────────────────────────────────────────────────────
+//  KEYBOARD
+// ─────────────────────────────────────────────────────
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cancelSelection(); });
+document.getElementById('studentInput').addEventListener('keydown', e => { if (e.key === 'Enter') addStudentFromInput(); });
+document.getElementById('newDateInput').addEventListener('keydown', e => { if (e.key === 'Enter') addDate(); });
+
+// ─────────────────────────────────────────────────────
+//  WINDOW HELPERS (for testing)
+// ─────────────────────────────────────────────────────
+window.__setState = function(cfg) {
+  if (cfg.settings) state.settings = Object.assign({}, state.settings, cfg.settings);
+  if (cfg.students !== undefined) state.students = cfg.students;
+  if (cfg.slots !== undefined) state.slots = cfg.slots;
+  selectedStudentId = null;
+  scheduleSave();
+  renderAll();
+};
+
+window.__getState = function() { return JSON.parse(JSON.stringify(state)); };
+
+window.__assignSlot = function(key, studentId) {
+  if (!state.slots[key]) return false;
+  state.slots[key].studentId = studentId;
+  scheduleSave();
+  renderGrid();
+  renderStudents();
+  return true;
+};
+
+window.__clearAll = function() {
+  state = { settings: { dates: [], startTime: '13:00', endTime: '17:00', slotMinutes: 15 }, students: [], slots: {} };
+  selectedStudentId = null;
+  localStorage.removeItem('pms_data');
+  renderAll();
+};
+
+window.__selectStudent = function(id) { selectStudent(id); };
+
+window.__autoAssign = function() {
+  const unassigned = state.students.filter(s => !findStudentSlot(s.id));
+  const empty = Object.keys(state.slots).sort().filter(k => !state.slots[k].studentId && !state.slots[k].locked);
+  const n = Math.min(unassigned.length, empty.length);
+  for (let i = 0; i < n; i++) state.slots[empty[i]].studentId = unassigned[i].id;
+  scheduleSave();
+  renderGrid();
+  renderStudents();
+  return n;
+};
+
+window.__toggleLock = function(key) { toggleLock(key); };
+
+window.__generateSchedule = function(dates, startTime, endTime, slotMinutes) {
+  state.settings.dates = dates;
+  state.settings.startTime = startTime || '13:00';
+  state.settings.endTime = endTime || '15:00';
+  state.settings.slotMinutes = slotMinutes || 15;
+  rebuildSlots();
+  renderAll();
+};
+
+// ─────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────
+loadState();
+renderAll();
+</script>
+</body>
+</html>

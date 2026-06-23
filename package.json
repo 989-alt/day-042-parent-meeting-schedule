@@ -1,0 +1,12 @@
+{
+  "name": "day-042-parent-meeting-schedule",
+  "version": "1.0.0",
+  "description": "학부모 면담 가능 시간표 생성기",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "http-server": "^14.1.1"
+  }
+}
